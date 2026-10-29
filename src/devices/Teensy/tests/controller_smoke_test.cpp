@@ -2,17 +2,18 @@
 #include <cmath>
 #include <iostream>
 
-#include "physics_engine.h"
-#include "pid_controller.h"
+#include "pdr_controller.h"
+#include "pdr_physics_engine.h"
 
 int main() {
-    PIDState state{};
+    PDRControllerState state{};
 
-    const double predicted_apogee = predict_apogee(0.0, 141.048, 49.419);
+    const double predicted_apogee =
+        predict_apogee_from_deployment(0.0, 141.048, 49.419);
     assert(std::isfinite(predicted_apogee));
     assert(predicted_apogee > 141.048);
 
-    const double flap_command = calculate_control_effort(
+    const double deployment_percent = calculate_deployment_percent(
         141.048,
         49.419,
         220.0,
@@ -20,12 +21,12 @@ int main() {
         state
     );
 
-    assert(std::isfinite(flap_command));
-    assert(flap_command >= 0.0);
-    assert(flap_command <= 45.0);
+    assert(std::isfinite(deployment_percent));
+    assert(deployment_percent >= 0.0);
+    assert(deployment_percent <= 100.0);
 
     std::cout << "predicted_apogee=" << predicted_apogee << '\n';
-    std::cout << "flap_command=" << flap_command << '\n';
+    std::cout << "deployment_percent=" << deployment_percent << '\n';
 
     return 0;
 }

@@ -9,7 +9,7 @@ if errorlevel 1 (
 )
 
 g++ -std=c++17 -Wall -Wextra -Wpedantic -O2 -I. ^
-    hil_serial_simulator.cpp physics_engine.cpp pid_controller.cpp ^
+    hil_serial_simulator.cpp pdr_physics_engine.cpp pdr_controller.cpp ^
     -static -static-libgcc -static-libstdc++ ^
     -o hil_serial_simulator.exe
 if errorlevel 1 exit /b 1

@@ -15,9 +15,9 @@ EXPECTED_COLUMNS = {
     "Vel(m/s)",
     "Accel(m/s2)",
     "Unbraked_Pred(m)",
-    "Controller_Command(deg)",
-    "Actual_Flap(deg)",
-    "Actual_Servo(deg)",
+    "Controller_Command(%)",
+    "Actual_Deployment(%)",
+    "Exposed_Area(cm2)",
     "Controller_Time(us)",
     "Round_Trip_Time(us)",
 }
@@ -84,9 +84,9 @@ def main() -> int:
         previous_time = -1.0
         for index, row in enumerate(rows):
             simulation_time = as_finite(row, "Time(s)")
-            command = as_finite(row, "Controller_Command(deg)")
-            flap = as_finite(row, "Actual_Flap(deg)")
-            servo = as_finite(row, "Actual_Servo(deg)")
+            command = as_finite(row, "Controller_Command(%)")
+            deployment = as_finite(row, "Actual_Deployment(%)")
+            exposed_area = as_finite(row, "Exposed_Area(cm2)")
             as_finite(row, "Alt(m)")
             as_finite(row, "Vel(m/s)")
             as_finite(row, "Accel(m/s2)")
@@ -96,12 +96,21 @@ def main() -> int:
 
             if simulation_time <= previous_time and index != 0:
                 fail("simulation time is not strictly increasing")
-            if not 0.0 <= command <= 45.0:
-                fail(f"controller command outside [0, 45]: {command}")
-            if not 0.0 <= flap <= 45.0:
-                fail(f"actual flap angle outside [0, 45]: {flap}")
-            if not 0.0 <= servo <= 21.04:
-                fail(f"actual servo angle outside [0, 21.04]: {servo}")
+            if not 0.0 <= command <= 100.0:
+                fail(f"controller command outside [0, 100]: {command}")
+            if not 0.0 <= deployment <= 100.0:
+                fail(
+                    "actual deployment percentage outside [0, 100]: "
+                    f"{deployment}"
+                )
+            if not 0.0 <= exposed_area <= 130.6:
+                fail(f"exposed area outside [0, 130.6] cm2: {exposed_area}")
+            expected_area = 130.6 * deployment / 100.0
+            if not math.isclose(exposed_area, expected_area, abs_tol=1e-3):
+                fail(
+                    "exposed area does not match deployment percentage: "
+                    f"{deployment}% -> {exposed_area} cm2"
+                )
             previous_time = simulation_time
 
         print(f"[PASS] mock HIL completed in {wall_time:.3f} s")

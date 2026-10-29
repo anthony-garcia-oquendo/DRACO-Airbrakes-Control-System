@@ -6,18 +6,24 @@ The host computer advances the post-burnout rocket plant at 20 Hz, sends state
 data to a Teensy 4.1, receives an airbrake command, applies that command to the
 simulated actuator/plant, and records a CSV log.
 
+Phase A uses protocol version 2 and expresses the controller command as 0-100%
+of the PDR's 130.6 cm2 maximum exposed area. The firmware and host reject
+incompatible protocol versions instead of mixing angle and percentage units.
+
 This validates the digital controller HIL architecture. It does not yet
 validate the physical rocket model, sensor chain, servo, or airbrake mechanism.
+The closed-vehicle baseline and mass are still the inherited mini-motor values;
+the new PDR model currently replaces only the incremental airbrake drag.
 
 ## Test layers
 
 ### Unit tests
 
-- Atmospheric drag and flap effects.
+- Atmospheric drag and exposed-area percentage effects.
 - Apogee prediction.
 - PID output limits and integral protection.
 - Actuator slew-rate and hard limits.
-- Servo/flap interpolation after physical calibration.
+- Percentage-to-PWM interpolation after physical calibration.
 - Sensor validity and failsafe decision functions.
 
 ### Software integration test
@@ -44,7 +50,7 @@ validate the physical rocket model, sensor chain, servo, or airbrake mechanism.
 ## Proposed failsafe behavior
 
 The exact safe position must be approved by the mechanical and systems teams.
-The current assumption is that 0 degrees means fully stowed.
+The current assumption is that 0% exposed area means fully stowed.
 
 Latch a `FAULT` state when any of the following occurs:
 

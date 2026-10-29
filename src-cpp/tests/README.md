@@ -11,11 +11,13 @@ bash tests/run_software_tests.sh
 The script compiles and runs:
 
 1. Unit tests against the inherited host physics and PID sources.
-2. The same unit tests against the Teensy copies of those sources.
-3. A synchronized 20 Hz mock HIL integration test.
+2. Unit tests for the new PDR exposed-area percentage model.
+3. The same PDR tests against the Teensy copies of those sources.
+4. A synchronized 20 Hz mock HIL integration test.
 
 The integration test uses a temporary directory, validates the generated CSV,
-checks actuator limits, and requires real elapsed time to track simulated time.
+checks 0-100% commands and the corresponding 0-130.6 cm2 exposed area, and
+requires real elapsed time to track simulated time.
 
 Set `CXX` to choose a compiler when required:
 

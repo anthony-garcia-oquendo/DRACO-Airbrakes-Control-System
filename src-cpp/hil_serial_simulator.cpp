@@ -25,8 +25,8 @@
 #include <unistd.h>
 #endif
 
-#include "physics_engine.h"
-#include "pid_controller.h"
+#include "pdr_controller.h"
+#include "pdr_physics_engine.h"
 
 namespace {
 
@@ -38,16 +38,8 @@ constexpr double RAMP_DURATION = 0.0;
 constexpr double NOISE_INTENSITY = 0.5;
 constexpr int COMMAND_TIMEOUT_MS = 250;
 
-const double CAM_SERVO_TABLE[46] = {
-    0.00, 0.47, 0.94, 1.41, 1.88, 2.35, 2.83, 3.29, 3.77, 4.25,
-    4.73, 5.21, 5.69, 6.17, 6.65, 7.13, 7.61, 8.10, 8.58, 9.06,
-    9.54, 10.02, 10.50, 10.98, 11.46, 11.94, 12.41, 12.89, 13.36,
-    13.83, 14.30, 14.77, 15.24, 15.70, 16.16, 16.62, 17.08, 17.53,
-    17.98, 18.43, 18.88, 19.32, 19.75, 20.19, 20.62, 21.04
-};
-
 struct ControllerCommand {
-    double flap_angle = 0.0;
+    double deployment_percent = 0.0;
     unsigned long calculation_time_us = 0;
     unsigned long round_trip_time_us = 0;
 };
@@ -67,36 +59,6 @@ public:
     virtual const char* mode_name() const = 0;
 };
 
-double get_servo_angle_from_cam(double flap_angle) {
-    flap_angle = std::max(0.0, std::min(45.0, flap_angle));
-    const int index = static_cast<int>(flap_angle);
-
-    if (index >= 45) {
-        return CAM_SERVO_TABLE[45];
-    }
-
-    const double weight = flap_angle - index;
-    return CAM_SERVO_TABLE[index] * (1.0 - weight) +
-           CAM_SERVO_TABLE[index + 1] * weight;
-}
-
-double get_flap_angle_from_servo(double servo_angle) {
-    servo_angle = std::max(0.0, std::min(21.04, servo_angle));
-
-    for (int index = 0; index < 45; ++index) {
-        if (servo_angle >= CAM_SERVO_TABLE[index] &&
-            servo_angle <= CAM_SERVO_TABLE[index + 1]) {
-            const double range =
-                CAM_SERVO_TABLE[index + 1] - CAM_SERVO_TABLE[index];
-            const double weight =
-                (servo_angle - CAM_SERVO_TABLE[index]) / range;
-            return static_cast<double>(index) + weight;
-        }
-    }
-
-    return 45.0;
-}
-
 class MockControllerLink final : public ControllerLink {
 public:
     ControllerCommand request_command(
@@ -109,7 +71,7 @@ public:
         const auto start = std::chrono::steady_clock::now();
 
         ControllerCommand command;
-        command.flap_angle = calculate_control_effort(
+        command.deployment_percent = calculate_deployment_percent(
             altitude,
             velocity,
             TARGET_APOGEE,
@@ -132,7 +94,7 @@ public:
     }
 
 private:
-    PIDState controller_state_{};
+    PDRControllerState controller_state_{};
 };
 
 #ifdef _WIN32
@@ -549,13 +511,13 @@ public:
 
             unsigned long received_sequence = 0;
             unsigned long calculation_time_us = 0;
-            double flap_angle = 0.0;
+            double deployment_percent = 0.0;
             char trailing = '\0';
             const int parsed = std::sscanf(
                 response.c_str(),
                 "CMD,%lu,%lf,%lu%c",
                 &received_sequence,
-                &flap_angle,
+                &deployment_percent,
                 &calculation_time_us,
                 &trailing
             );
@@ -564,16 +526,17 @@ public:
                 continue;
             }
 
-            if (!std::isfinite(flap_angle) ||
-                flap_angle < 0.0 || flap_angle > 45.0) {
+            if (!std::isfinite(deployment_percent) ||
+                deployment_percent < 0.0 ||
+                deployment_percent > 100.0) {
                 throw std::runtime_error(
-                    "Teensy returned an invalid flap angle"
+                    "Teensy returned an invalid deployment percentage"
                 );
             }
 
             const auto round_trip_end = std::chrono::steady_clock::now();
             ControllerCommand command;
-            command.flap_angle = flap_angle;
+            command.deployment_percent = deployment_percent;
             command.calculation_time_us = calculation_time_us;
             command.round_trip_time_us = static_cast<unsigned long>(
                 std::chrono::duration_cast<std::chrono::microseconds>(
@@ -636,6 +599,8 @@ private:
     void perform_handshake() {
         port_.write_line("PING");
         wait_for_response("PONG", 3000);
+        port_.write_line("INFO");
+        wait_for_response("READY,TEENSY_HIL,2,20,220.000", 1000);
         port_.write_line("RESET");
         wait_for_response("STATUS,RESET_OK", 1000);
     }
@@ -681,9 +646,9 @@ int run_simulation(ControllerLink& controller) {
     double altitude = BURNOUT_ALTITUDE;
     double velocity = BURNOUT_VELOCITY;
     double acceleration = -GRAVITY -
-        calculate_drag(0.0, altitude, velocity) / VEHICLE_MASS;
-    double actual_servo_angle = 0.0;
-    double actual_flap_angle = 0.0;
+        calculate_drag_from_deployment(0.0, altitude, velocity) /
+        VEHICLE_MASS;
+    double actual_deployment_percent = 0.0;
 
     std::ofstream log_file("hil_serial_flight_log.csv");
     if (!log_file.is_open()) {
@@ -693,7 +658,7 @@ int run_simulation(ControllerLink& controller) {
 
     log_file
         << "Time(s),Alt(m),Vel(m/s),Accel(m/s2),Unbraked_Pred(m),"
-        << "Controller_Command(deg),Actual_Flap(deg),Actual_Servo(deg),"
+        << "Controller_Command(%),Actual_Deployment(%),Exposed_Area(cm2),"
         << "Controller_Time(us),Round_Trip_Time(us)\n";
     log_file << std::fixed << std::setprecision(6);
 
@@ -709,7 +674,7 @@ int run_simulation(ControllerLink& controller) {
     for (int step = 0; step < 400; ++step) {
         const double simulation_time = step * DT;
         const double unbraked_prediction =
-            predict_apogee(0.0, altitude, velocity);
+            predict_apogee_from_deployment(0.0, altitude, velocity);
 
         const ControllerCommand command = controller.request_command(
             sequence,
@@ -722,21 +687,22 @@ int run_simulation(ControllerLink& controller) {
         const double ramp_factor = RAMP_DURATION > 0.0
             ? std::min(1.0, simulation_time / RAMP_DURATION)
             : 1.0;
-        const double maximum_control_effort = 45.0 * ramp_factor;
-        const double desired_flap_angle = std::max(
+        const double maximum_control_effort = 100.0 * ramp_factor;
+        const double desired_deployment_percent = std::max(
             0.0,
-            std::min(maximum_control_effort, command.flap_angle)
+            std::min(
+                maximum_control_effort,
+                command.deployment_percent
+            )
         );
 
-        const double desired_servo_angle =
-            get_servo_angle_from_cam(desired_flap_angle);
-        actual_servo_angle = slew_rate_limiter(
-            desired_servo_angle,
-            actual_servo_angle,
+        actual_deployment_percent = deployment_rate_limiter(
+            desired_deployment_percent,
+            actual_deployment_percent,
             DT
         );
-        actual_flap_angle =
-            get_flap_angle_from_servo(actual_servo_angle);
+        const double exposed_area_cm2 =
+            exposed_area_from_percent(actual_deployment_percent) * 1.0e4;
 
         log_file
             << simulation_time << ","
@@ -744,9 +710,9 @@ int run_simulation(ControllerLink& controller) {
             << velocity << ","
             << acceleration << ","
             << unbraked_prediction << ","
-            << desired_flap_angle << ","
-            << actual_flap_angle << ","
-            << actual_servo_angle << ","
+            << desired_deployment_percent << ","
+            << actual_deployment_percent << ","
+            << exposed_area_cm2 << ","
             << command.calculation_time_us << ","
             << command.round_trip_time_us << "\n";
 
@@ -755,7 +721,7 @@ int run_simulation(ControllerLink& controller) {
                 << "T: " << simulation_time << "s"
                 << " | Alt: " << altitude << "m"
                 << " | Pred: " << unbraked_prediction << "m"
-                << " | Flap: " << actual_flap_angle << " deg"
+                << " | Deployment: " << actual_deployment_percent << "%"
                 << " | RTT: " << command.round_trip_time_us << " us\n";
         }
 
@@ -764,7 +730,11 @@ int run_simulation(ControllerLink& controller) {
         }
 
         double drag_force =
-            calculate_drag(actual_flap_angle, altitude, velocity);
+            calculate_drag_from_deployment(
+                actual_deployment_percent,
+                altitude,
+                velocity
+            );
         const double random_unit =
             static_cast<double>(std::rand()) / RAND_MAX;
         const double noise_factor =

@@ -3,8 +3,8 @@
 #include <cstdio>
 #include <cstring>
 
-#include "physics_engine.h"
-#include "pid_controller.h"
+#include "pdr_controller.h"
+#include "pdr_physics_engine.h"
 
 namespace {
 
@@ -13,7 +13,7 @@ constexpr double CONTROLLER_DT_S = 0.05;
 constexpr unsigned long STATE_TIMEOUT_MS = 250;
 constexpr size_t RX_BUFFER_SIZE = 128;
 
-PIDState controller_state{};
+PDRControllerState controller_state{};
 
 char rx_buffer[RX_BUFFER_SIZE];
 size_t rx_index = 0;
@@ -23,7 +23,7 @@ bool received_state = false;
 bool timeout_reported = false;
 
 void reset_controller() {
-    controller_state = PIDState{};
+    controller_state = PDRControllerState{};
 }
 
 void send_error(const char* reason) {
@@ -32,7 +32,7 @@ void send_error(const char* reason) {
 }
 
 void send_ready() {
-    Serial.print("READY,TEENSY_HIL,1,");
+    Serial.print("READY,TEENSY_HIL,2,");
     Serial.print(1.0 / CONTROLLER_DT_S, 0);
     Serial.print(",");
     Serial.println(TARGET_APOGEE_M, 3);
@@ -70,7 +70,7 @@ void process_state_packet(char* packet) {
 
     const unsigned long calculation_start_us = micros();
 
-    const double desired_flap_angle = calculate_control_effort(
+    const double deployment_percent = calculate_deployment_percent(
         altitude,
         velocity,
         TARGET_APOGEE_M,
@@ -81,17 +81,19 @@ void process_state_packet(char* packet) {
     const unsigned long calculation_time_us =
         micros() - calculation_start_us;
 
-    if (!std::isfinite(desired_flap_angle)) {
+    if (!std::isfinite(deployment_percent) ||
+        deployment_percent < 0.0 ||
+        deployment_percent > 100.0) {
         reset_controller();
         send_error("INVALID_COMMAND");
         return;
     }
 
-    // Response format: CMD,sequence,flap_angle,calculation_time_us
+    // Response format: CMD,sequence,deployment_percent,calculation_time_us
     Serial.print("CMD,");
     Serial.print(sequence);
     Serial.print(",");
-    Serial.print(desired_flap_angle, 3);
+    Serial.print(deployment_percent, 3);
     Serial.print(",");
     Serial.println(calculation_time_us);
 
@@ -103,6 +105,11 @@ void process_state_packet(char* packet) {
 void process_packet(char* packet) {
     if (std::strcmp(packet, "PING") == 0) {
         Serial.println("PONG");
+        return;
+    }
+
+    if (std::strcmp(packet, "INFO") == 0) {
+        send_ready();
         return;
     }
 

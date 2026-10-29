@@ -28,7 +28,17 @@ echo "Building inherited physics/PID unit tests..."
 echo "Running inherited physics/PID unit tests..."
 "${build_directory}/test_physics_pid"
 
-echo "Building the same unit tests against the Teensy controller sources..."
+echo "Building PDR area-percentage host unit tests..."
+"${compiler}" "${common_flags[@]}" \
+    "${script_directory}/test_pdr_area_controller.cpp" \
+    "${source_directory}/pdr_physics_engine.cpp" \
+    "${source_directory}/pdr_controller.cpp" \
+    -o "${build_directory}/test_pdr_area_controller"
+
+echo "Running PDR area-percentage host unit tests..."
+"${build_directory}/test_pdr_area_controller"
+
+echo "Building the same PDR tests against the Teensy sources..."
 "${compiler}" \
     -std=c++17 \
     -Wall \
@@ -36,19 +46,19 @@ echo "Building the same unit tests against the Teensy controller sources..."
     -Wpedantic \
     -O2 \
     -I"${source_directory}/../src/devices/Teensy/teensy_hil_controller" \
-    "${script_directory}/test_physics_pid.cpp" \
-    "${source_directory}/../src/devices/Teensy/teensy_hil_controller/physics_engine.cpp" \
-    "${source_directory}/../src/devices/Teensy/teensy_hil_controller/pid_controller.cpp" \
-    -o "${build_directory}/test_teensy_physics_pid"
+    "${script_directory}/test_pdr_area_controller.cpp" \
+    "${source_directory}/../src/devices/Teensy/teensy_hil_controller/pdr_physics_engine.cpp" \
+    "${source_directory}/../src/devices/Teensy/teensy_hil_controller/pdr_controller.cpp" \
+    -o "${build_directory}/test_teensy_pdr_area_controller"
 
-echo "Running Teensy physics/PID unit tests..."
-"${build_directory}/test_teensy_physics_pid"
+echo "Running Teensy PDR area-percentage unit tests..."
+"${build_directory}/test_teensy_pdr_area_controller"
 
 echo "Building mock HIL integration test..."
 "${compiler}" "${common_flags[@]}" \
     "${source_directory}/hil_serial_simulator.cpp" \
-    "${source_directory}/physics_engine.cpp" \
-    "${source_directory}/pid_controller.cpp" \
+    "${source_directory}/pdr_physics_engine.cpp" \
+    "${source_directory}/pdr_controller.cpp" \
     -o "${build_directory}/hil_serial_simulator_test"
 
 echo "Running synchronized mock HIL integration test..."
