@@ -1,0 +1,9 @@
+source_sha256,fedeb727b775e7412807cc72e00f5348ac2352bea088517bd7154dd3c4a43a09
+rocket,PDR Final Final
+simulation,"Best (0mph, 7)"
+motor,AeroTech L1256WS
+openrocket_closed_reference_m,1785.089
+
+deployment_percent,flap_angle_deg,apogee_time_s,apogee_m,apogee_ft,reduction_from_model_closed_m,reduction_from_model_closed_ft
+0.0,0.000,18.771,1769.397,5805.107,0.000,0.000
+100.0,45.000,14.373,1192.989,3914.007,576.407,1891.100
