@@ -1,12 +1,11 @@
 #!/usr/bin/env python3
 
-"""Estimate fixed 0% and 100% airbrake apogees from an OpenRocket file.
+"""Estimate fixed exposed-area airbrake apogees from an OpenRocket file.
 
 The OpenRocket trajectory supplies this year's boost/burnout state and the
-vehicle's closed-airbrake drag curve.  The incremental airbrake drag comes from
-the inherited DRACO flap-angle/Mach and area tables.  This is a preliminary
-control-authority analysis until those inherited tables are validated for the
-current mechanism and vehicle.
+vehicle's closed-airbrake drag curve.  Incremental airbrake drag uses the
+2026-2027 PDR rack-and-pinion model, whose control variable is exposed-area
+percentage instead of flap angle.
 """
 
 from __future__ import annotations
@@ -31,29 +30,10 @@ SEA_LEVEL_TEMPERATURE_K = 288.15
 SEA_LEVEL_PRESSURE_PA = 101325.0
 TEMPERATURE_LAPSE_RATE = 0.0065
 
-FLAP_AXIS_DEG = [0.0, 7.5, 15.0, 22.5, 30.0, 37.5, 45.0]
-MACH_AXIS = [0.0, 0.18, 0.36, 0.54]
-CD_TABLE = [
-    [0.0, 0.329, 0.311, 0.319],
-    [0.0, 0.337, 0.318, 0.425],
-    [0.0, 0.394, 0.372, 0.395],
-    [0.0, 0.477, 0.455, 0.491],
-    [0.0, 0.559, 0.569, 0.599],
-    [0.0, 0.535, 0.530, 0.572],
-    [0.0, 0.565, 0.562, 0.625],
-]
-AREA_TABLE_M2 = [
-    0.02150, 0.02197, 0.02249, 0.02301, 0.02352,
-    0.02403, 0.02455, 0.02506, 0.02557, 0.02608,
-    0.02658, 0.02708, 0.02759, 0.02808, 0.02858,
-    0.02908, 0.02957, 0.03006, 0.03055, 0.03103,
-    0.03151, 0.03198, 0.03246, 0.03292, 0.03339,
-    0.03385, 0.03430, 0.03475, 0.03521, 0.03565,
-    0.03608, 0.03652, 0.03695, 0.03737, 0.03779,
-    0.03820, 0.03861, 0.03901, 0.03941, 0.03980,
-    0.04018, 0.04056, 0.04093, 0.04130, 0.04166,
-    0.04201,
-]
+# 2026-2027 PDR, Table 5.8 (rack-and-pinion leading design).
+PDR_MAX_EXPOSED_AREA_M2 = 130.6e-4
+PDR_FLAT_PLATE_CD = 1.28
+PDR_FULL_STROKE_M = 38.5e-3
 
 
 @dataclass
@@ -75,7 +55,8 @@ class FlightReference:
 @dataclass
 class AuthorityCase:
     deployment_percent: float
-    flap_angle_deg: float
+    exposed_area_m2: float
+    incremental_cd_area_m2: float
     apogee_time_s: float
     apogee_m: float
 
@@ -204,49 +185,10 @@ def interpolate(x: float, x_points: list[float], y_points: list[float]) -> float
     return y_points[lower] * (1.0 - weight) + y_points[upper] * weight
 
 
-def inherited_cd(flap_angle_deg: float, mach: float) -> float:
-    flap = max(0.0, min(45.0, flap_angle_deg))
-    limited_mach = max(0.0, min(0.54, mach))
-
-    flap_index = 0
-    while flap_index < 5 and flap > FLAP_AXIS_DEG[flap_index + 1]:
-        flap_index += 1
-
-    mach_index = 0
-    while mach_index < 2 and limited_mach > MACH_AXIS[mach_index + 1]:
-        mach_index += 1
-
-    flap_weight = (
-        (flap - FLAP_AXIS_DEG[flap_index]) /
-        (FLAP_AXIS_DEG[flap_index + 1] - FLAP_AXIS_DEG[flap_index])
-    )
-    mach_weight = (
-        (limited_mach - MACH_AXIS[mach_index]) /
-        (MACH_AXIS[mach_index + 1] - MACH_AXIS[mach_index])
-    )
-
-    c00 = CD_TABLE[flap_index][mach_index]
-    c10 = CD_TABLE[flap_index + 1][mach_index]
-    c01 = CD_TABLE[flap_index][mach_index + 1]
-    c11 = CD_TABLE[flap_index + 1][mach_index + 1]
-    return (
-        c00 * (1.0 - flap_weight) * (1.0 - mach_weight)
-        + c10 * flap_weight * (1.0 - mach_weight)
-        + c01 * (1.0 - flap_weight) * mach_weight
-        + c11 * flap_weight * mach_weight
-    )
-
-
-def inherited_area(flap_angle_deg: float) -> float:
-    flap = max(0.0, min(45.0, flap_angle_deg))
-    index = int(flap)
-    if index >= 45:
-        return AREA_TABLE_M2[45]
-    weight = flap - index
-    return (
-        AREA_TABLE_M2[index] * (1.0 - weight)
-        + AREA_TABLE_M2[index + 1] * weight
-    )
+def pdr_exposed_area(deployment_percent: float) -> float:
+    """Return exposed airbrake area using the PDR percentage convention."""
+    limited_percent = max(0.0, min(100.0, deployment_percent))
+    return PDR_MAX_EXPOSED_AREA_M2 * limited_percent / 100.0
 
 
 def atmosphere(altitude_m: float) -> tuple[float, float]:
@@ -266,7 +208,8 @@ def simulate_fixed_deployment(
     deployment_percent: float,
     time_step_s: float = 0.002,
 ) -> AuthorityCase:
-    flap_angle = 45.0 * deployment_percent / 100.0
+    exposed_area_m2 = pdr_exposed_area(deployment_percent)
+    incremental_cd_area_m2 = PDR_FLAT_PLATE_CD * exposed_area_m2
     altitude = reference.burnout_altitude_m
     velocity = reference.burnout_velocity_mps
     time_s = reference.burnout_time_s
@@ -278,15 +221,7 @@ def simulate_fixed_deployment(
             interpolate(mach, reference.mach_points, reference.cd_points)
             * reference.reference_area_m2
         )
-        inherited_closed_cd_area = inherited_cd(0.0, mach) * inherited_area(0.0)
-        inherited_deployed_cd_area = (
-            inherited_cd(flap_angle, mach) * inherited_area(flap_angle)
-        )
-        incremental_cd_area = max(
-            0.0,
-            inherited_deployed_cd_area - inherited_closed_cd_area,
-        )
-        total_cd_area = vehicle_cd_area + incremental_cd_area
+        total_cd_area = vehicle_cd_area + incremental_cd_area_m2
         drag = 0.5 * density * current_velocity * abs(current_velocity) * total_cd_area
         return -GRAVITY_MPS2 - drag / reference.burnout_mass_kg
 
@@ -316,7 +251,8 @@ def simulate_fixed_deployment(
 
     return AuthorityCase(
         deployment_percent=deployment_percent,
-        flap_angle_deg=flap_angle,
+        exposed_area_m2=exposed_area_m2,
+        incremental_cd_area_m2=incremental_cd_area_m2,
         apogee_time_s=time_s,
         apogee_m=altitude,
     )
@@ -336,10 +272,15 @@ def write_results(
         writer.writerow(["simulation", reference.simulation_name])
         writer.writerow(["motor", reference.motor])
         writer.writerow(["openrocket_closed_reference_m", reference.openrocket_apogee_m])
+        writer.writerow(["airbrake_model", "2026-2027 PDR exposed-area percentage"])
+        writer.writerow(["maximum_exposed_area_cm2", PDR_MAX_EXPOSED_AREA_M2 * 1e4])
+        writer.writerow(["flat_plate_cd", PDR_FLAT_PLATE_CD])
+        writer.writerow(["full_surface_stroke_mm", PDR_FULL_STROKE_M * 1e3])
         writer.writerow([])
         writer.writerow([
             "deployment_percent",
-            "flap_angle_deg",
+            "exposed_area_cm2",
+            "incremental_cd_area_m2",
             "apogee_time_s",
             "apogee_m",
             "apogee_ft",
@@ -350,7 +291,8 @@ def write_results(
             reduction = closed_apogee - case.apogee_m
             writer.writerow([
                 f"{case.deployment_percent:.1f}",
-                f"{case.flap_angle_deg:.3f}",
+                f"{case.exposed_area_m2 * 1e4:.3f}",
+                f"{case.incremental_cd_area_m2:.7f}",
                 f"{case.apogee_time_s:.3f}",
                 f"{case.apogee_m:.3f}",
                 f"{case.apogee_m * 3.28084:.3f}",
@@ -371,12 +313,12 @@ def main() -> int:
 
     reference = load_reference(args.ork_file)
     cases = [
-        simulate_fixed_deployment(reference, 0.0),
-        simulate_fixed_deployment(reference, 100.0),
+        simulate_fixed_deployment(reference, percent)
+        for percent in (0.0, 25.0, 50.0, 75.0, 100.0)
     ]
     write_results(args.output, reference, cases)
 
-    closed, opened = cases
+    closed, opened = cases[0], cases[-1]
     range_m = closed.apogee_m - opened.apogee_m
     validation_error = closed.apogee_m - reference.openrocket_apogee_m
 

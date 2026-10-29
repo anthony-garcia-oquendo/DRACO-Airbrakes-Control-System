@@ -3,7 +3,14 @@ rocket,PDR Final Final
 simulation,"Best (0mph, 7)"
 motor,AeroTech L1256WS
 openrocket_closed_reference_m,1785.089
+airbrake_model,2026-2027 PDR exposed-area percentage
+maximum_exposed_area_cm2,130.6
+flat_plate_cd,1.28
+full_surface_stroke_mm,38.5
 
-deployment_percent,flap_angle_deg,apogee_time_s,apogee_m,apogee_ft,reduction_from_model_closed_m,reduction_from_model_closed_ft
-0.0,0.000,18.771,1769.397,5805.107,0.000,0.000
-100.0,45.000,14.373,1192.989,3914.007,576.407,1891.100
+deployment_percent,exposed_area_cm2,incremental_cd_area_m2,apogee_time_s,apogee_m,apogee_ft,reduction_from_model_closed_m,reduction_from_model_closed_ft
+0.0,0.000,0.0000000,18.771,1769.397,5805.107,0.000,0.000
+25.0,32.650,0.0041792,17.183,1556.225,5105.724,213.172,699.383
+50.0,65.300,0.0083584,16.019,1407.449,4617.615,361.948,1187.492
+75.0,97.950,0.0125376,15.119,1296.629,4254.033,472.767,1551.074
+100.0,130.600,0.0167168,14.393,1210.303,3970.811,559.093,1834.296

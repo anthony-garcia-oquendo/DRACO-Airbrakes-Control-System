@@ -8,11 +8,17 @@ python3 analysis/airbrake_authority.py /path/to/design.ork \
 ```
 
 The tool reads the first up-to-date saved OpenRocket simulation, extracts the
-burnout state and closed-vehicle coast drag curve, and computes two coast cases
-with identical initial conditions.
+burnout state and closed-vehicle coast drag curve, and computes fixed 0%, 25%,
+50%, 75%, and 100% exposed-area cases with identical initial conditions.
 
-The 100% case uses the incremental difference between the inherited DRACO
-45-degree and 0-degree `Cd * area` tables. Results are preliminary until those
-tables are replaced with validated aerodynamic data for the current vehicle.
+The airbrake model comes from the 2026-2027 PDR leading rack-and-pinion design:
+
+- 100% exposed area: 130.6 cm2
+- preliminary flat-plate drag coefficient: 1.28
+- full surface stroke: 38.5 mm
+
+The physics input is exposed-area percentage, not flap angle. Results remain
+preliminary until CFD or test data provides a drag coefficient as a function of
+Mach number and deployment percentage.
 
 The input `.ork` is not modified.
