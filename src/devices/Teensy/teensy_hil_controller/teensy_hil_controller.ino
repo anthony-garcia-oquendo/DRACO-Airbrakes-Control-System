@@ -1,3 +1,12 @@
+/**
+ * @file teensy_hil_controller.ino
+ * @brief Teensy 4.1 firmware for DRACO protocol-version-2 controller HIL.
+ *
+ * The firmware receives simulated rocket state at 20 Hz, calculates a
+ * 0-100% exposed-area command, and returns that command with computation time.
+ * It does not yet drive a physical servo or read physical flight sensors.
+ */
+
 #include <Arduino.h>
 #include <cmath>
 #include <cstdio>
@@ -22,6 +31,7 @@ unsigned long last_state_ms = 0;
 bool received_state = false;
 bool timeout_reported = false;
 
+/** Reset integral and previous-error memory to a safe initial state. */
 void reset_controller() {
     controller_state = PDRControllerState{};
 }
@@ -38,6 +48,7 @@ void send_ready() {
     Serial.println(TARGET_APOGEE_M, 3);
 }
 
+/** Parse one STATE packet, run the controller, and transmit a CMD response. */
 void process_state_packet(char* packet) {
     unsigned long sequence = 0;
     double simulation_time = 0.0;
@@ -152,6 +163,7 @@ void read_serial_packets() {
     }
 }
 
+/** Clear controller memory after a 250 ms gap in state telemetry. */
 void check_communication_timeout() {
     if (received_state &&
         !timeout_reported &&

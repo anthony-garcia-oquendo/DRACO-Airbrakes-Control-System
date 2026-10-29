@@ -1,3 +1,12 @@
+/**
+ * @file hil_simulator.cpp
+ * @brief Standalone real-time HIL plant/controller simulation at 20 Hz.
+ *
+ * This executable runs both the PDR plant and controller on the host. It is a
+ * convenient demonstration and diagnostic tool; the serial HIL executable is
+ * used when the controller runs on the Teensy 4.1.
+ */
+
 #include <iostream>
 #include <fstream>
 #include <cmath>

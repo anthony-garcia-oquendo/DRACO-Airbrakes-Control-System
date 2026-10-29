@@ -1,3 +1,11 @@
+/**
+ * @file pdr_physics_engine.cpp
+ * @brief Teensy implementation of the PDR exposed-area physics model.
+ *
+ * This copy is kept equation-for-equation equivalent to the host copy and is
+ * compiled by the automated parity tests.
+ */
+
 #include "pdr_physics_engine.h"
 
 #include <algorithm>

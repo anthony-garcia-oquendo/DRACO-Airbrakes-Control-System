@@ -1,3 +1,8 @@
+/**
+ * @file test_pdr_area_controller.cpp
+ * @brief Unit tests for PDR area conversion, drag, apogee, and controller limits.
+ */
+
 #include <cmath>
 #include <iostream>
 #include <string>

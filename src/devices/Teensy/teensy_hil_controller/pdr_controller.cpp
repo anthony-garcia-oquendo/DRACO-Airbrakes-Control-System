@@ -1,3 +1,8 @@
+/**
+ * @file pdr_controller.cpp
+ * @brief Teensy implementation of the percentage-domain apogee controller.
+ */
+
 #include "pdr_controller.h"
 
 #include <algorithm>

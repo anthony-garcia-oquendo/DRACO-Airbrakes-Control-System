@@ -1,3 +1,11 @@
+/**
+ * @file pdr_physics_engine.cpp
+ * @brief Host implementation of the PDR exposed-area airbrake model.
+ *
+ * The closed-body baseline is temporarily inherited from the previous SITL.
+ * Incremental airbrake drag uses the PDR values of 130.6 cm2 and Cd = 1.28.
+ */
+
 #include "pdr_physics_engine.h"
 
 #include <algorithm>

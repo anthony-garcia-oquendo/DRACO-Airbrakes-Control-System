@@ -1,3 +1,8 @@
+/**
+ * @file controller_smoke_test.cpp
+ * @brief Minimal native build check for the Teensy controller source copies.
+ */
+
 #include <cassert>
 #include <cmath>
 #include <iostream>

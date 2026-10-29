@@ -1,3 +1,12 @@
+/**
+ * @file hil_serial_simulator.cpp
+ * @brief Cross-platform 20 Hz host plant for mock or Teensy serial HIL.
+ *
+ * The program sends rocket state packets, receives 0-100% deployment
+ * commands, applies the PDR area model, and writes timing and flight data to
+ * CSV. Protocol version 2 prevents angle-domain firmware from being accepted.
+ */
+
 #include <algorithm>
 #include <cerrno>
 #include <chrono>
@@ -38,12 +47,14 @@ constexpr double RAMP_DURATION = 0.0;
 constexpr double NOISE_INTENSITY = 0.5;
 constexpr int COMMAND_TIMEOUT_MS = 250;
 
+/** Controller response shared by mock and hardware communication links. */
 struct ControllerCommand {
     double deployment_percent = 0.0;
     unsigned long calculation_time_us = 0;
     unsigned long round_trip_time_us = 0;
 };
 
+/** Abstract source of one controller command for each simulated state. */
 class ControllerLink {
 public:
     virtual ~ControllerLink() = default;
@@ -59,6 +70,7 @@ public:
     virtual const char* mode_name() const = 0;
 };
 
+/** Runs the same controller locally when Teensy hardware is unavailable. */
 class MockControllerLink final : public ControllerLink {
 public:
     ControllerCommand request_command(
@@ -470,6 +482,7 @@ private:
 
 #endif
 
+/** Exchanges versioned STATE/CMD packets with a Teensy over USB serial. */
 class TeensyControllerLink final : public ControllerLink {
 public:
     explicit TeensyControllerLink(const std::string& device_path)
@@ -640,6 +653,11 @@ std::unique_ptr<ControllerLink> create_controller_link(
     return nullptr;
 }
 
+/**
+ * @brief Run the synchronized post-burnout plant until apogee.
+ * @param controller Mock or serial controller implementation.
+ * @return Zero on success or nonzero when the log cannot be created.
+ */
 int run_simulation(ControllerLink& controller) {
     std::srand(static_cast<unsigned int>(std::time(nullptr)));
 

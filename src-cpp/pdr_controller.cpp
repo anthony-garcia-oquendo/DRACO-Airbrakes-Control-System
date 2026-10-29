@@ -1,3 +1,11 @@
+/**
+ * @file pdr_controller.cpp
+ * @brief Host implementation of the 0-100% apogee controller.
+ *
+ * The gains are preliminary and intentionally isolated from the inherited
+ * angle-domain controller so the original SITL remains reproducible.
+ */
+
 #include "pdr_controller.h"
 
 #include <algorithm>
